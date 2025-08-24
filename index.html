@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Expense Tracker — Monthly Budget & Category Limits</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <meta name="description" content="Track monthly expenses with per-category limits, alerts, and localStorage persistence." />
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <!-- Toasts -->
+  <div id="toast-area" class="fixed top-4 right-4 space-y-3 z-50"></div>
+
+  <!-- App Shell -->
+  <header class="sticky top-0 z-40 bg-white/80 backdrop-blur border-b border-slate-200">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+      <h1 class="text-2xl font-bold tracking-tight">💸 Expense Tracker</h1>
+      <div class="flex items-center gap-2">
+        <button id="exportCsvBtn" class="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-100">Export CSV</button>
+        <button id="resetMonthBtn" class="px-3 py-2 rounded-xl border border-rose-300 text-rose-700 hover:bg-rose-50">Reset Month</button>
+        <a href="https://github.com/" target="_blank" class="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-100">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6">
+    <!-- Config / Summary -->
+    <section class="grid md:grid-cols-3 gap-4 mb-6">
+      <!-- Monthly Budget Card -->
+      <div class="md:col-span-1 bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-lg font-semibold">Monthly Budget</h2>
+          <span id="monthLabel" class="text-sm text-slate-500"></span>
+        </div>
+        <form id="budgetForm" class="space-y-3">
+          <div>
+            <label class="text-sm text-slate-600">Total Budget (₹)</label>
+            <input id="budgetTotal" type="number" min="0" step="0.01" class="mt-1 w-full rounded-xl border-slate-300" placeholder="e.g., 30000" required>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-sm text-slate-600">Groceries (₹)</label>
+              <input id="limitGroceries" type="number" min="0" step="0.01" class="mt-1 w-full rounded-xl border-slate-300" placeholder="e.g., 8000">
+            </div>
+            <div>
+              <label class="text-sm text-slate-600">Food (₹)</label>
+              <input id="limitFood" type="number" min="0" step="0.01" class="mt-1 w-full rounded-xl border-slate-300" placeholder="e.g., 5000">
+            </div>
+            <div>
+              <label class="text-sm text-slate-600">Travel (₹)</label>
+              <input id="limitTravel" type="number" min="0" step="0.01" class="mt-1 w-full rounded-xl border-slate-300" placeholder="e.g., 6000">
+            </div>
+            <div>
+              <label class="text-sm text-slate-600">Other (₹)</label>
+              <input id="limitOther" type="number" min="0" step="0.01" class="mt-1 w-full rounded-xl border-slate-300" placeholder="e.g., 4000">
+            </div>
+          </div>
+          <button class="w-full py-2 rounded-xl bg-slate-900 text-white hover:bg-slate-800">Save Budget</button>
+        </form>
+      </div>
+
+      <!-- Summary Card -->
+      <div class="md:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+        <h2 class="text-lg font-semibold mb-3">Summary</h2>
+        <div class="grid md:grid-cols-3 gap-4">
+          <div class="p-4 rounded-xl border border-slate-200">
+            <div class="text-sm text-slate-500">Total Budget</div>
+            <div id="summaryBudget" class="text-2xl font-bold">₹0</div>
+          </div>
+          <div class="p-4 rounded-xl border border-slate-200">
+            <div class="text-sm text-slate-500">Spent</div>
+            <div id="summarySpent" class="text-2xl font-bold">₹0</div>
+          </div>
+          <div class="p-4 rounded-xl border border-slate-200">
+            <div class="text-sm text-slate-500">Remaining</div>
+            <div id="summaryRemaining" class="text-2xl font-bold">₹0</div>
+          </div>
+        </div>
+
+        <div class="mt-4 space-y-4">
+          <!-- Progress bar overall -->
+          <div>
+            <div class="flex justify-between text-sm text-slate-600">
+              <span>Overall usage</span>
+              <span id="overallPercent">0%</span>
+            </div>
+            <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+              <div id="overallBar" class="h-3 bg-slate-900" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Category bars -->
+          <div class="grid md:grid-cols-2 gap-4">
+            <div>
+              <div class="flex justify-between text-sm text-slate-600">
+                <span>Groceries</span><span id="catGroceriesPct">0%</span>
+              </div>
+              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div id="catGroceriesBar" class="h-2 bg-emerald-600" style="width: 0%"></div>
+              </div>
+              <div class="text-xs text-slate-500 mt-1" id="catGroceriesText">₹0 / ₹0</div>
+            </div>
+            <div>
+              <div class="flex justify-between text-sm text-slate-600">
+                <span>Food</span><span id="catFoodPct">0%</span>
+              </div>
+              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div id="catFoodBar" class="h-2 bg-indigo-600" style="width: 0%"></div>
+              </div>
+              <div class="text-xs text-slate-500 mt-1" id="catFoodText">₹0 / ₹0</div>
+            </div>
+            <div>
+              <div class="flex justify-between text-sm text-slate-600">
+                <span>Travel</span><span id="catTravelPct">0%</span>
+              </div>
+              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div id="catTravelBar" class="h-2 bg-amber-600" style="width: 0%"></div>
+              </div>
+              <div class="text-xs text-slate-500 mt-1" id="catTravelText">₹0 / ₹0</div>
+            </div>
+            <div>
+              <div class="flex justify-between text-sm text-slate-600">
+                <span>Other</span><span id="catOtherPct">0%</span>
+              </div>
+              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div id="catOtherBar" class="h-2 bg-rose-600" style="width: 0%"></div>
+              </div>
+              <div class="text-xs text-slate-500 mt-1" id="catOtherText">₹0 / ₹0</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Add Expense & Filters -->
+    <section class="grid md:grid-cols-3 gap-4">
+      <!-- Add Expense -->
+      <div class="md:col-span-1 bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+        <h2 class="text-lg font-semibold mb-3">Add Expense</h2>
+        <form id="expenseForm" class="space-y-3">
+          <div>
+            <label class="text-sm text-slate-600">Category</label>
+            <select id="category" class="mt-1 w-full rounded-xl border-slate-300" required>
+              <option value="" disabled selected>Select</option>
+              <option value="Groceries">Groceries</option>
+              <option value="Food">Food</option>
+              <option value="Travel">Travel</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-sm text-slate-600">Amount (₹)</label>
+            <input id="amount" type="number" min="0" step="0.01" class="mt-1 w-full rounded-xl border-slate-300" placeholder="e.g., 750" required>
+          </div>
+          <div>
+            <label class="text-sm text-slate-600">Date</label>
+            <input id="date" type="date" class="mt-1 w-full rounded-xl border-slate-300" required>
+          </div>
+          <div>
+            <label class="text-sm text-slate-600">Note</label>
+            <input id="note" type="text" maxlength="80" class="mt-1 w-full rounded-xl border-slate-300" placeholder="optional">
+          </div>
+          <button class="w-full py-2 rounded-xl bg-slate-900 text-white hover:bg-slate-800">Add</button>
+        </form>
+      </div>
+
+      <!-- Expense List & Controls -->
+      <div class="md:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-3">
+          <h2 class="text-lg font-semibold">Expenses</h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="searchInput" placeholder="Search notes…" class="rounded-xl border-slate-300" />
+            <select id="filterCategory" class="rounded-xl border-slate-300">
+              <option value="">All Categories</option>
+              <option>Groceries</option>
+              <option>Food</option>
+              <option>Travel</option>
+              <option>Other</option>
+            </select>
+            <select id="sortBy" class="rounded-xl border-slate-300">
+              <option value="date_desc">Newest</option>
+              <option value="date_asc">Oldest</option>
+              <option value="amount_desc">Amount ↓</option>
+              <option value="amount_asc">Amount ↑</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="overflow-auto rounded-xl border border-slate-200">
+          <table class="min-w-full text-sm">
+            <thead class="bg-slate-50 text-slate-700">
+              <tr>
+                <th class="text-left p-3">Date</th>
+                <th class="text-left p-3">Category</th>
+                <th class="text-right p-3">Amount (₹)</th>
+                <th class="text-left p-3">Note</th>
+                <th class="text-right p-3">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="expenseTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+        <div class="flex items-center justify-between mt-3 text-sm">
+          <div id="countInfo" class="text-slate-600"></div>
+          <button id="deleteAllBtn" class="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50">Delete All</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="max-w-6xl mx-auto px-4 py-8 text-center text-sm text-slate-500">
+    Built with ❤️ for your resume. Data is stored locally in your browser for each month.
+  </footer>
+
+  <script>
+    // ---------- Utilities ----------
+    const fmt = (n) => '₹' + (Number(n || 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    const todayStr = () => new Date().toISOString().slice(0,10);
+    const monthKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    const isLastDayOfMonth = (dateObj = new Date()) => {
+      const test = new Date(dateObj);
+      test.setDate(test.getDate() + 1);
+      return test.getDate() === 1; // next day is 1 => last day
+    };
+
+    function showToast(message, type = 'info', timeout = 3000) {
+      const area = document.getElementById('toast-area');
+      const div = document.createElement('div');
+      const base = 'px-4 py-3 rounded-xl shadow border';
+      const palette = {
+        info: 'bg-white border-slate-200',
+        success: 'bg-emerald-50 border-emerald-200 text-emerald-800',
+        warn: 'bg-amber-50 border-amber-200 text-amber-800',
+        danger: 'bg-rose-50 border-rose-200 text-rose-800'
+      };
+      div.className = `${base} ${palette[type] || palette.info}`;
+      div.textContent = message;
+      area.appendChild(div);
+      setTimeout(() => div.remove(), timeout);
+    }
+
+    // ---------- Storage Layer (per month) ----------
+    function loadState(key = monthKey()) {
+      const raw = localStorage.getItem('expense-tracker::' + key);
+      if (!raw) return {
+        budgetTotal: 0,
+        limits: { Groceries: 0, Food: 0, Travel: 0, Other: 0 },
+        expenses: []
+      };
+      try { return JSON.parse(raw); } catch { return { budgetTotal: 0, limits: { Groceries: 0, Food: 0, Travel: 0, Other: 0 }, expenses: [] }; }
+    }
+
+    function saveState(state, key = monthKey()) {
+      localStorage.setItem('expense-tracker::' + key, JSON.stringify(state));
+    }
+
+    // ---------- App State ----------
+    let currentMonth = monthKey();
+    let state = loadState(currentMonth);
+
+    // ---------- DOM Elements ----------
+    const monthLabel = document.getElementById('monthLabel');
+    const budgetForm = document.getElementById('budgetForm');
+    const budgetTotalEl = document.getElementById('budgetTotal');
+    const limitGroceriesEl = document.getElementById('limitGroceries');
+    const limitFoodEl = document.getElementById('limitFood');
+    const limitTravelEl = document.getElementById('limitTravel');
+    const limitOtherEl = document.getElementById('limitOther');
+
+    const summaryBudget = document.getElementById('summaryBudget');
+    const summarySpent = document.getElementById('summarySpent');
+    const summaryRemaining = document.getElementById('summaryRemaining');
+    const overallPercent = document.getElementById('overallPercent');
+    const overallBar = document.getElementById('overallBar');
+
+    const catBars = {
+      Groceries: { bar: document.getElementById('catGroceriesBar'), pct: document.getElementById('catGroceriesPct'), txt: document.getElementById('catGroceriesText') },
+      Food: { bar: document.getElementById('catFoodBar'), pct: document.getElementById('catFoodPct'), txt: document.getElementById('catFoodText') },
+      Travel: { bar: document.getElementById('catTravelBar'), pct: document.getElementById('catTravelPct'), txt: document.getElementById('catTravelText') },
+      Other: { bar: document.getElementById('catOtherBar'), pct: document.getElementById('catOtherPct'), txt: document.getElementById('catOtherText') },
+    };
+
+    const expenseForm = document.getElementById('expenseForm');
+    const categoryEl = document.getElementById('category');
+    const amountEl = document.getElementById('amount');
+    const dateEl = document.getElementById('date');
+    const noteEl = document.getElementById('note');
+
+    const filterCategoryEl = document.getElementById('filterCategory');
+    const searchInputEl = document.getElementById('searchInput');
+    const sortByEl = document.getElementById('sortBy');
+    const expenseTableBody = document.getElementById('expenseTableBody');
+    const countInfo = document.getElementById('countInfo');
+
+    const deleteAllBtn = document.getElementById('deleteAllBtn');
+    const resetMonthBtn = document.getElementById('resetMonthBtn');
+    const exportCsvBtn = document.getElementById('exportCsvBtn');
+
+    // ---------- Rendering ----------
+    function render() {
+      monthLabel.textContent = new Date().toLocaleString('en-GB', { month: 'long', year: 'numeric' });
+
+      // Fill budget form from state
+      budgetTotalEl.value = state.budgetTotal || '';
+      limitGroceriesEl.value = state.limits.Groceries || '';
+      limitFoodEl.value = state.limits.Food || '';
+      limitTravelEl.value = state.limits.Travel || '';
+      limitOtherEl.value = state.limits.Other || '';
+
+      // Compute sums
+      const totalsByCat = { Groceries: 0, Food: 0, Travel: 0, Other: 0 };
+      state.expenses.forEach(e => totalsByCat[e.category] += Number(e.amount));
+
+      const totalSpent = Object.values(totalsByCat).reduce((a,b)=>a+b,0);
+      const remaining = Math.max(0, Number(state.budgetTotal) - totalSpent);
+      const percent = state.budgetTotal > 0 ? Math.min(100, Math.round((totalSpent / state.budgetTotal) * 100)) : 0;
+
+      summaryBudget.textContent = fmt(state.budgetTotal);
+      summarySpent.textContent = fmt(totalSpent);
+      summaryRemaining.textContent = fmt(remaining);
+      overallPercent.textContent = percent + '%';
+      overallBar.style.width = percent + '%';
+
+      // Category bars
+      for (const cat of Object.keys(catBars)) {
+        const spent = totalsByCat[cat] || 0;
+        const limit = Number(state.limits[cat] || 0);
+        const pct = limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : (spent > 0 ? 100 : 0);
+        catBars[cat].pct.textContent = (limit > 0 ? pct : 0) + '%';
+        catBars[cat].bar.style.width = (limit > 0 ? pct : 0) + '%';
+        catBars[cat].txt.textContent = `${fmt(spent)} / ${fmt(limit)}`;
+      }
+
+      // Render list
+      const rows = getFilteredSortedExpenses();
+      expenseTableBody.innerHTML = rows.map((e, i) => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-3">${e.date}</td>
+          <td class="p-3">${e.category}</td>
+          <td class="p-3 text-right">${fmt(e.amount)}</td>
+          <td class="p-3">${e.note ? escapeHtml(e.note) : ''}</td>
+          <td class="p-3 text-right">
+            <button data-idx="${e._idx}" class="editBtn px-2 py-1 mr-1 rounded-lg border border-slate-300 hover:bg-slate-100">Edit</button>
+            <button data-idx="${e._idx}" class="deleteBtn px-2 py-1 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+      countInfo.textContent = `${rows.length} item${rows.length!==1?'s':''}`;
+
+      // Hook row buttons
+      document.querySelectorAll('.deleteBtn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-idx'));
+          state.expenses.splice(idx, 1);
+          saveState(state, currentMonth);
+          showToast('Expense deleted', 'info');
+          render();
+        });
+      });
+
+      document.querySelectorAll('.editBtn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-idx'));
+          const e = state.expenses[idx];
+          // Simple inline "edit by reusing the Add form"
+          categoryEl.value = e.category;
+          amountEl.value = e.amount;
+          dateEl.value = e.date;
+          noteEl.value = e.note || '';
+          // Replace submit behavior once:
+          expenseForm.dataset.editing = idx;
+          showToast('Editing mode: update fields and press Save', 'info', 2500);
+        });
+      });
+
+      // Trigger appreciation on last day if exactly matched
+      if (isLastDayOfMonth(new Date()) && Number(state.budgetTotal) > 0 && totalSpent === Number(state.budgetTotal)) {
+        showToast('🎉 Perfect planning! You hit your monthly budget exactly. Great job!', 'success', 5000);
+      }
+
+      // Alert if limits exceeded
+      for (const cat of Object.keys(totalsByCat)) {
+        const limit = Number(state.limits[cat] || 0);
+        const spent = totalsByCat[cat] || 0;
+        if (limit > 0 && spent >= limit) {
+          showToast(`${cat} limit reached (${fmt(spent)} of ${fmt(limit)})`, 'warn', 3500);
+        }
+      }
+      if (Number(state.budgetTotal) > 0 && totalSpent >= Number(state.budgetTotal)) {
+        showToast(`Overall budget reached (${fmt(totalSpent)} of ${fmt(state.budgetTotal)})`, 'danger', 3500);
+      }
+    }
+
+    function escapeHtml(s='') {
+      return s.replace(/[&<>"']/g, (m) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    // ---------- Filters / Sorting ----------
+    function getFilteredSortedExpenses() {
+      const q = searchInputEl.value.trim().toLowerCase();
+      const cat = filterCategoryEl.value;
+      const mode = sortByEl.value;
+
+      // decorate with index
+      let rows = state.expenses.map((e, idx) => ({...e, _idx: idx}));
+
+      if (cat) rows = rows.filter(e => e.category === cat);
+      if (q) rows = rows.filter(e => (e.note || '').toLowerCase().includes(q));
+
+      rows.sort((a,b) => {
+        if (mode === 'date_desc') return b.date.localeCompare(a.date);
+        if (mode === 'date_asc') return a.date.localeCompare(b.date);
+        if (mode === 'amount_desc') return Number(b.amount) - Number(a.amount);
+        if (mode === 'amount_asc') return Number(a.amount) - Number(b.amount);
+        return 0;
+      });
+
+      return rows;
+    }
+
+    // ---------- Event Handlers ----------
+    budgetForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const total = Number(budgetTotalEl.value || 0);
+      const limits = {
+        Groceries: Number(limitGroceriesEl.value || 0),
+        Food: Number(limitFoodEl.value || 0),
+        Travel: Number(limitTravelEl.value || 0),
+        Other: Number(limitOtherEl.value || 0),
+      };
+      // Validate: optional, but total should be >= sum of limits (not required, but helpful)
+      const sumLimits = Object.values(limits).reduce((a,b)=>a+b,0);
+      if (total > 0 && sumLimits > total) {
+        showToast('Tip: Your category limits exceed the total budget.', 'warn', 3500);
+      }
+      state.budgetTotal = total;
+      state.limits = limits;
+      saveState(state, currentMonth);
+      showToast('Budget saved', 'success');
+      render();
+    });
+
+    expenseForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const cat = categoryEl.value;
+      const amt = Number(amountEl.value || 0);
+      const dt = dateEl.value;
+      const nt = noteEl.value.trim();
+
+      if (!cat || !dt || !(amt > 0)) {
+        showToast('Please provide valid category, date and positive amount.', 'danger');
+        return;
+      }
+
+      // Only allow expenses inside current month
+      if (!dt.startsWith(currentMonth)) {
+        showToast('Date must be within the current month.', 'danger');
+        return;
+      }
+
+      const editingIndex = expenseForm.dataset.editing;
+      if (editingIndex !== undefined) {
+        // update existing
+        state.expenses[Number(editingIndex)] = { category: cat, amount: amt, date: dt, note: nt };
+        delete expenseForm.dataset.editing;
+        showToast('Expense updated', 'success');
+      } else {
+        // add
+        state.expenses.push({ category: cat, amount: amt, date: dt, note: nt });
+        showToast('Expense added', 'success');
+      }
+
+      saveState(state, currentMonth);
+      // Reset form
+      expenseForm.reset();
+      dateEl.value = todayStr();
+      render();
+    });
+
+    // Live controls
+    [filterCategoryEl, searchInputEl, sortByEl].forEach(el => el.addEventListener('input', render));
+
+    deleteAllBtn.addEventListener('click', () => {
+      if (confirm('Delete ALL expenses for this month?')) {
+        state.expenses = [];
+        saveState(state, currentMonth);
+        render();
+      }
+    });
+
+    resetMonthBtn.addEventListener('click', () => {
+      if (confirm('Reset data for the current month? (Budget, limits, and expenses will clear)')) {
+        state = { budgetTotal: 0, limits: { Groceries: 0, Food: 0, Travel: 0, Other: 0 }, expenses: [] };
+        saveState(state, currentMonth);
+        render();
+      }
+    });
+
+    exportCsvBtn.addEventListener('click', () => {
+      const rows = [['Date','Category','Amount','Note']];
+      state.expenses.forEach(e => rows.push([e.date, e.category, String(e.amount), (e.note||'').replace(/\n/g,' ')]));
+      const csv = rows.map(r => r.map(cell => /[",\n]/.test(cell) ? '"' + cell.replace(/"/g,'""') + '"' : cell).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `expenses-${currentMonth}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // ---------- Init ----------
+    function init() {
+      dateEl.value = todayStr();
+      render();
+      // First-time helper
+      if (!state.budgetTotal && state.expenses.length === 0) {
+        showToast('Set your monthly budget and limits to get started.', 'info', 4000);
+      }
+    }
+    init();
+  </script>
+</body>
+</html>
